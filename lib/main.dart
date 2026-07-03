@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'data/data_manager.dart';
+import 'services/notification_service.dart';
 import 'theme.dart';
 import 'widgets/nav_shell.dart';
 
@@ -10,6 +11,12 @@ void main() async {
   final data = DataManager();
   await data.open();
   runApp(TribbyApp(data: data));
+  // Ask for notification permission once the app is up and running, so
+  // scheduled bill reminders actually have permission to fire. This used
+  // to never get called anywhere in the app.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    NotificationService().requestPermission();
+  });
 }
 
 class TribbyApp extends StatefulWidget {
@@ -143,7 +150,7 @@ class _TribbyAppState extends State<TribbyApp> {
         side: BorderSide(color: c.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
-      // Fixed: use DialogThemeData instead of DialogTheme (Flutter 3.44+)
+      // Use DialogThemeData instead of DialogTheme (Flutter 3.44+)
       dialogTheme: DialogThemeData(
         backgroundColor: c.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),

@@ -8,6 +8,7 @@ import '../screens/transactions_screen.dart';
 import '../screens/budget_screen.dart';
 import '../screens/recurring_screen.dart';
 import '../screens/onboarding_screen.dart';
+import '../screens/settings_screen.dart';
 
 class NavShell extends StatefulWidget {
   final DataManager data;
@@ -93,12 +94,23 @@ class _NavShellState extends State<NavShell> {
         actions: [
           IconButton(
             icon: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              Icons.settings_outlined,
               color: c.textMuted,
               size: 22,
             ),
-            onPressed: widget.onToggleTheme,
-            tooltip: isDark ? 'Light mode' : 'Dark mode',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SettingsScreen(
+                  data: widget.data,
+                  colors: c,
+                  isDark: isDark,
+                  onToggleTheme: widget.onToggleTheme,
+                  onChanged: _refresh,
+                ),
+              ),
+            ),
+            tooltip: 'Settings',
           ),
           const SizedBox(width: 4),
         ],

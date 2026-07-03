@@ -124,7 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildDonut(AppColors c, Map<String, double> catSpend) {
-    // ✅ FIX: Use expenseCategories() instead of allCategories()
+    // Use expenseCategories() instead of allCategories()
     final allCats = widget.data.expenseCategories();
     final sorted  = catSpend.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final total   = sorted.fold<double>(0, (s, e) => s + e.value);
@@ -260,13 +260,23 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPositive = balance >= 0;
+    final isDark = c == AppColors.dark;
+    // This gradient used to be the same two hardcoded dark colors
+    // in both themes, so switching to light mode left one loud dark-teal
+    // card sitting on an otherwise light screen. Now it's derived from the
+    // active theme's own accent colors.
+    final gradientColors = isPositive
+        ? (isDark
+            ? [const Color(0xFF00ACC1), const Color(0xFF006064)]
+            : [c.cyan, Color.lerp(c.cyan, Colors.black, 0.45)!])
+        : (isDark
+            ? [const Color(0xFFB71C1C), const Color(0xFF880E4F)]
+            : [c.danger, Color.lerp(c.danger, Colors.black, 0.45)!]);
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isPositive
-              ? [const Color(0xFF00ACC1), const Color(0xFF006064)]
-              : [const Color(0xFFB71C1C), const Color(0xFF880E4F)],
+          colors: gradientColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

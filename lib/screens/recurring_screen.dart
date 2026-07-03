@@ -29,6 +29,9 @@ class RecurringScreenState extends State<RecurringScreen>
   static final _currency = NumberFormat.currency(symbol: '₱', decimalDigits: 2);
   static final _dateFmt  = DateFormat('MMM d, yyyy');
 
+  // 0 = All, 1 = Recurring, 2 = One-time
+  int _filter = 0;
+
   void openAddForm({RecurringModel? editing}) {
     showModalBottomSheet(
       context: context,
@@ -79,23 +82,37 @@ class RecurringScreenState extends State<RecurringScreen>
     return ListenableBuilder(
       listenable: widget.data,
       builder: (context, _) {
-        final items = widget.data.recurring.values.toList()
+        final allItems = widget.data.recurring.values.toList()
           ..sort((a, b) => a.nextDate.compareTo(b.nextDate));
 
         double monthlyCost = 0;
-        for (final r in items) {
+        double oneTimeUpcoming = 0;
+        int overdueCount = 0;
+        final now = DateTime.now();
+        for (final r in allItems) {
           final amt = r.amount.abs();
-          switch (r.interval) {
-            case RecurInterval.daily:   monthlyCost += amt * 30;   break;
-            case RecurInterval.weekly:  monthlyCost += amt * 4.33; break;
-            case RecurInterval.monthly: monthlyCost += amt;        break;
-            case RecurInterval.semiMonthly: monthlyCost += amt * 2; break;
-            case RecurInterval.everyTwoMonths: monthlyCost += amt / 2; break;
-            case RecurInterval.yearly:  monthlyCost += amt / 12;   break;
+          if (r.oneTime) {
+            oneTimeUpcoming += amt;
+          } else {
+            switch (r.interval) {
+              case RecurInterval.daily:   monthlyCost += amt * 30;   break;
+              case RecurInterval.weekly:  monthlyCost += amt * 4.33; break;
+              case RecurInterval.monthly: monthlyCost += amt;        break;
+              case RecurInterval.semiMonthly: monthlyCost += amt * 2; break;
+              case RecurInterval.everyTwoMonths: monthlyCost += amt / 2; break;
+              case RecurInterval.yearly:  monthlyCost += amt / 12;   break;
+            }
           }
+          if (r.nextDate.isBefore(now)) overdueCount++;
         }
 
-        if (items.isEmpty) {
+        final items = switch (_filter) {
+          1 => allItems.where((r) => !r.oneTime).toList(),
+          2 => allItems.where((r) => r.oneTime).toList(),
+          _ => allItems,
+        };
+
+        if (allItems.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(32),
@@ -109,18 +126,18 @@ class RecurringScreenState extends State<RecurringScreen>
                   child: Icon(Icons.event_repeat_rounded, size: 40, color: c.cyan.withOpacity(0.5)),
                 ),
                 const SizedBox(height: 20),
-                Text('No recurring items yet',
+                Text('No bills yet',
                     style: GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.w700, color: c.text)),
                 const SizedBox(height: 10),
                 Text(
-                  'Add bills, subscriptions, or regular income that repeats automatically — like rent, Netflix, or your salary.',
+                  'Add anything you need to pay or get paid — a repeating bill like rent or Netflix, or a one-off like a single invoice or a friend paying you back.',
                   style: GoogleFonts.dmSans(fontSize: 14, color: c.textMuted, height: 1.5),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 28),
                 ...[
                   (Icons.home_rounded,        'Rent / Mortgage',   'Monthly'),
-                  (Icons.phone_android_rounded,'Phone plan',        'Monthly'),
+                  (Icons.receipt_rounded,     'One-time invoice',  'One-time'),
                   (Icons.wifi_rounded,         'Internet',          'Monthly'),
                   (Icons.work_rounded,         'Salary',            'Monthly'),
                 ].map((ex) => Padding(
@@ -149,43 +166,116 @@ class RecurringScreenState extends State<RecurringScreen>
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
           children: [
+            // ── Centralized summary ─────────────────────────────────────
             Container(
               padding: const EdgeInsets.all(16),
-              margin: const EdgeInsets.only(bottom: 16),
+              margin: const EdgeInsets.only(bottom: 14),
               decoration: BoxDecoration(
                 color: c.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.border),
               ),
-              child: Row(children: [
-                Container(
-                  width: 40, height: 40,
-                  decoration: BoxDecoration(color: c.cyan.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-                  child: Icon(Icons.event_repeat_rounded, color: c.cyan, size: 20),
-                ),
-                const SizedBox(width: 14),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    '${items.length} recurring item${items.length == 1 ? '' : 's'}',
-                    style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Container(
+                    width: 40, height: 40,
+                    decoration: BoxDecoration(color: c.cyan.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
+                    child: Icon(Icons.event_repeat_rounded, color: c.cyan, size: 20),
                   ),
-                  Text(
-                    'Est. monthly cost: ${_currency.format(monthlyCost)}',
-                    style: GoogleFonts.dmSans(fontSize: 12, color: c.textMuted),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(
+                        '${allItems.length} bill${allItems.length == 1 ? '' : 's'} tracked',
+                        style: GoogleFonts.dmSans(fontSize: 14, fontWeight: FontWeight.w700, color: c.text),
+                      ),
+                      Text(
+                        'Est. monthly recurring cost: ${_currency.format(monthlyCost)}',
+                        style: GoogleFonts.dmSans(fontSize: 12, color: c.textMuted),
+                      ),
+                    ]),
                   ),
                 ]),
+                if (overdueCount > 0 || oneTimeUpcoming > 0) ...[
+                  const Divider(height: 20),
+                  Row(children: [
+                    if (overdueCount > 0) ...[
+                      Icon(Icons.warning_rounded, size: 14, color: c.danger),
+                      const SizedBox(width: 4),
+                      Text('$overdueCount overdue', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700, color: c.danger)),
+                    ],
+                    if (overdueCount > 0 && oneTimeUpcoming > 0) const SizedBox(width: 16),
+                    if (oneTimeUpcoming > 0) ...[
+                      Icon(Icons.receipt_rounded, size: 14, color: c.purple),
+                      const SizedBox(width: 4),
+                      Text('${_currency.format(oneTimeUpcoming)} in one-time bills', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w700, color: c.purple)),
+                    ],
+                  ]),
+                ],
               ]),
             ),
-            ...items.map((rec) => _RecurringTile(
-              rec: rec,
-              c: c,
-              data: widget.data,
-              currency: _currency,
-              dateFmt: _dateFmt,
-              onTap: () => openAddForm(editing: rec),
-              onDelete: () => _confirmDelete(rec),
-            )),
+
+            // ── Filter tabs ──────────────────────────────────────────────
+            Row(children: [
+              Expanded(child: _FilterChip(label: 'All', count: allItems.length, selected: _filter == 0, c: c, onTap: () => setState(() => _filter = 0))),
+              const SizedBox(width: 8),
+              Expanded(child: _FilterChip(label: 'Recurring', count: allItems.where((r) => !r.oneTime).length, selected: _filter == 1, c: c, onTap: () => setState(() => _filter = 1))),
+              const SizedBox(width: 8),
+              Expanded(child: _FilterChip(label: 'One-time', count: allItems.where((r) => r.oneTime).length, selected: _filter == 2, c: c, onTap: () => setState(() => _filter = 2))),
+            ]),
+            const SizedBox(height: 14),
+
+            if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: Text('Nothing in this filter yet.',
+                      style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted)),
+                ),
+              )
+            else
+              ...items.map((rec) => _RecurringTile(
+                rec: rec,
+                c: c,
+                data: widget.data,
+                currency: _currency,
+                dateFmt: _dateFmt,
+                onTap: () => openAddForm(editing: rec),
+                onDelete: () => _confirmDelete(rec),
+              )),
           ],
         );
       },
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool selected;
+  final AppColors c;
+  final VoidCallback onTap;
+  const _FilterChip({required this.label, required this.count, required this.selected, required this.c, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? c.cyan.withOpacity(0.12) : c.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? c.cyan.withOpacity(0.5) : c.border),
+        ),
+        child: Center(
+          child: Text('$label ($count)',
+              style: GoogleFonts.dmSans(
+                fontSize: 12, fontWeight: FontWeight.w700,
+                color: selected ? c.cyan : c.textMuted,
+              )),
+        ),
+      ),
     );
   }
 }
@@ -305,7 +395,7 @@ class _RecurringTile extends StatelessWidget {
               ]),
               const SizedBox(height: 4),
               Row(children: [
-                _Chip(text: rec.interval.label, bg: c.cardLight, color: c.textMuted),
+                _Chip(text: rec.oneTime ? 'One-time' : rec.interval.label, bg: rec.oneTime ? c.purple.withOpacity(0.12) : c.cardLight, color: rec.oneTime ? c.purple : c.textMuted),
                 const SizedBox(width: 6),
                 _Chip(text: rec.category, bg: dotColor.withOpacity(0.12), color: dotColor),
                 if (rec.enableNotification) ...[
@@ -379,6 +469,7 @@ class _RecurringFormState extends State<_RecurringForm> {
   final _amountCtrl = TextEditingController();
   final _catCtrl    = TextEditingController();
   bool _isIncome    = false;
+  bool _oneTime     = false;
   RecurInterval _interval = RecurInterval.monthly;
   DateTime _nextDate = DateTime.now();
   bool _enableNotification = false;
@@ -395,10 +486,14 @@ class _RecurringFormState extends State<_RecurringForm> {
       _amountCtrl.text = e.amount.abs().toStringAsFixed(2);
       _catCtrl.text = e.category;
       _isIncome = e.amount > 0;
+      _oneTime = e.oneTime;
       _interval = e.interval;
       _nextDate = e.nextDate;
       _enableNotification = e.enableNotification;
       _notifyDaysBefore = e.notifyDaysBefore;
+    } else {
+      // New bill: start from the user's preferred default (Settings).
+      _notifyDaysBefore = widget.data.defaultNotifyDaysBefore;
     }
   }
 
@@ -431,12 +526,25 @@ class _RecurringFormState extends State<_RecurringForm> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Center(child: Container(width: 36, height: 4, margin: const EdgeInsets.only(bottom: 20),
               decoration: BoxDecoration(color: c.border, borderRadius: BorderRadius.circular(2)))),
-          Text(isEditing ? 'Edit Recurring Item' : 'New Recurring Item',
+          Text(isEditing ? 'Edit Bill' : 'New Bill',
               style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800, color: c.text)),
           const SizedBox(height: 4),
-          Text(isEditing ? 'Update the details below' : 'Bills, subscriptions, or regular income',
+          Text(isEditing ? 'Update the details below' : 'A repeating bill/income, or a single one-off',
               style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted)),
           const SizedBox(height: 20),
+
+          // ── Repeats vs one-time ─────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: c.cardLight, borderRadius: BorderRadius.circular(12), border: Border.all(color: c.border),
+            ),
+            child: Row(children: [
+              Expanded(child: _repeatToggle(c, 'Repeats', false)),
+              Expanded(child: _repeatToggle(c, 'One-time', true)),
+            ]),
+          ),
+          const SizedBox(height: 14),
 
           TextField(
             controller: _descCtrl,
@@ -525,7 +633,8 @@ class _RecurringFormState extends State<_RecurringForm> {
           ),
           const SizedBox(height: 14),
 
-          // Interval dropdown with new options
+          // Interval dropdown — only relevant when the bill repeats
+          if (!_oneTime) ...[
           DropdownButtonFormField<RecurInterval>(
             value: _interval,
             style: GoogleFonts.dmSans(fontSize: 14, color: c.text, fontWeight: FontWeight.w500),
@@ -555,6 +664,7 @@ class _RecurringFormState extends State<_RecurringForm> {
             onChanged: (v) => setState(() => _interval = v!),
           ),
           const SizedBox(height: 14),
+          ],
 
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -563,7 +673,7 @@ class _RecurringFormState extends State<_RecurringForm> {
               decoration: BoxDecoration(color: c.cyan.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
               child: Icon(Icons.calendar_today_rounded, color: c.cyan, size: 18),
             ),
-            title: Text('Next date', style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted)),
+            title: Text(_oneTime ? 'Due date' : 'Next date', style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted)),
             subtitle: Text(_dateFmt.format(_nextDate),
                 style: GoogleFonts.dmSans(fontWeight: FontWeight.w700, color: c.text)),
             onTap: () async {
@@ -577,7 +687,7 @@ class _RecurringFormState extends State<_RecurringForm> {
             },
           ),
 
-          // ⭐ Notification settings
+          // Notification settings
           const Divider(height: 24),
           Row(children: [
             Expanded(
@@ -678,6 +788,7 @@ class _RecurringFormState extends State<_RecurringForm> {
                     nextDate: _nextDate,
                     enableNotification: _enableNotification,
                     notifyDaysBefore: _notifyDaysBefore,
+                    oneTime: _oneTime,
                   );
                 } else {
                   await widget.data.addRecurring(
@@ -688,16 +799,39 @@ class _RecurringFormState extends State<_RecurringForm> {
                     nextDate: _nextDate,
                     enableNotification: _enableNotification,
                     notifyDaysBefore: _notifyDaysBefore,
+                    oneTime: _oneTime,
                   );
                 }
                 widget.onSaved();
                 if (mounted) Navigator.pop(context);
               },
-              child: Text(isEditing ? 'Update Item' : 'Save Recurring Item',
+              child: Text(isEditing ? 'Update Bill' : 'Save Bill',
                   style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15)),
             ),
           ),
         ]),
+      ),
+    );
+  }
+
+  Widget _repeatToggle(AppColors c, String label, bool value) {
+    final selected = _oneTime == value;
+    final accent = c.cyan;
+    return GestureDetector(
+      onTap: () => setState(() => _oneTime = value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? accent.withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: selected ? Border.all(color: accent.withOpacity(0.35)) : null,
+        ),
+        child: Center(child: Text(label,
+            style: GoogleFonts.dmSans(
+              fontWeight: FontWeight.w700, fontSize: 13,
+              color: selected ? accent : c.textMuted,
+            ))),
       ),
     );
   }

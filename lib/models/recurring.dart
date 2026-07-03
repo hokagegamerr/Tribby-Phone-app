@@ -12,9 +12,9 @@ enum RecurInterval {
   monthly,
   @HiveField(3)
   yearly,
-  @HiveField(4) // NEW
+  @HiveField(4)
   semiMonthly,  // twice a month (e.g., 1st & 15th)
-  @HiveField(5) // NEW
+  @HiveField(5)
   everyTwoMonths,
 }
 
@@ -57,7 +57,7 @@ class RecurringModel extends HiveObject {
   @HiveField(5)
   DateTime nextDate;
 
-  // ⭐ NEW: Notification settings
+  // Notification settings
   @HiveField(6)
   bool enableNotification;
 
@@ -66,6 +66,10 @@ class RecurringModel extends HiveObject {
 
   @HiveField(8)
   int? notificationId; // ID used by local notifications
+
+  // True for a single one-off bill/reminder (no repeat).
+  @HiveField(9)
+  bool oneTime;
 
   RecurringModel({
     required this.id,
@@ -77,6 +81,7 @@ class RecurringModel extends HiveObject {
     this.enableNotification = false,
     this.notifyDaysBefore = 1,
     this.notificationId,
+    this.oneTime = false,
   });
 
   /// Returns the next occurrence after [date] for this interval.

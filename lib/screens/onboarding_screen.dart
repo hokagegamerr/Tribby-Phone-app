@@ -473,7 +473,7 @@ class _FirstTransactionPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // ⭐ Dynamic category chips (old style, clickable buttons)
+          // Dynamic category chips
           Text('Category:', style: GoogleFonts.dmSans(fontSize: 12, color: c.textMuted, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Wrap(
@@ -545,7 +545,7 @@ class _TypeButton extends StatelessWidget {
           child: Text(label,
               style: GoogleFonts.dmSans(
                 fontWeight: FontWeight.w700, fontSize: 14,
-                color: selected ? color : Colors.grey,
+                color: selected ? color : AppColors.of(context).textMuted,
               )),
         ),
       ),

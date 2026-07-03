@@ -45,7 +45,7 @@ class AppColors {
     rowAlt:     Color(0xFF1E2133),
   );
 
-  // ✨ Enhanced light theme – premium, distinct, not plain white
+  // Light theme — kept distinct from a plain white background
   static const AppColors light = AppColors._(
     background: Color(0xFFF0F2F5),      // soft grey‑blue
     card:       Color(0xFFFFFFFF),      // pure white for cards

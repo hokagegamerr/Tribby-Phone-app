@@ -158,139 +158,6 @@ class BudgetScreenState extends State<BudgetScreen>
     );
   }
 
-  void _addCustomCategory() {
-    final c = widget.colors;
-    final nameCtrl = TextEditingController();
-    String selectedEmoji = '📦';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: c.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20, right: 20, top: 16,
-              bottom: 24 + MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36, height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: c.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Text(
-                  'Add Custom Expense Category',
-                  style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.w800, color: c.text),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Create a new spending category with a name and an icon.',
-                  style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: nameCtrl,
-                  style: GoogleFonts.dmSans(color: c.text),
-                  decoration: const InputDecoration(
-                    labelText: 'Category name',
-                    hintText: 'e.g. Coffee, Gym, Subscriptions',
-                  ),
-                  autofocus: true,
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text('Choose an icon:',
-                        style: GoogleFonts.dmSans(fontSize: 13, color: c.textMuted)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _EmojiPicker(
-                        onEmojiSelected: (emoji) => setState(() => selectedEmoji = emoji),
-                        selectedEmoji: selectedEmoji,
-                        colors: c,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  height: 54,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final name = nameCtrl.text.trim();
-                      if (name.isEmpty) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('Please enter a name.')),
-                        );
-                        return;
-                      }
-                      if (widget.data.expenseCategories().contains(name)) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('Category already exists or is hidden.')),
-                        );
-                        return;
-                      }
-                      widget.data.addCustomExpenseCategory(name, selectedEmoji);
-                      widget.onChanged();
-                      Navigator.pop(ctx);
-                    },
-                    child: Text('Add Category',
-                        style: GoogleFonts.dmSans(fontWeight: FontWeight.w800, fontSize: 15)),
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _confirmDeleteCategory(String category) {
-    final c = widget.colors;
-    final isDefault = defaultExpenseCategories.contains(category);
-    final message = isDefault
-        ? 'This is a preset category. It will be hidden from the list, but you can re-add it later.'
-        : 'Remove "$category"?\n\nThis will not delete any transactions, but the category will no longer appear in the list.';
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${isDefault ? 'Hide' : 'Delete'} category?'),
-        content: Text(message),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              if (isDefault) {
-                widget.data.hideExpenseCategory(category);
-              } else {
-                widget.data.removeCustomExpenseCategory(category);
-              }
-              Navigator.pop(ctx);
-              widget.onChanged();
-            },
-            child: Text(isDefault ? 'Hide' : 'Delete', style: TextStyle(color: c.danger)),
-          ),
-        ],
-      ),
-    );
-  }
-
   void openAddGoal() {
     final c = widget.colors;
     final nameCtrl = TextEditingController();
@@ -506,7 +373,6 @@ class BudgetScreenState extends State<BudgetScreen>
         final catSpend = widget.data.spendingByCategoryThisMonth();
         final allCats = widget.data.expenseCategories(); // ← expense only
         final goals = widget.data.goals.values.toList();
-        final customCats = widget.data.customExpenseCategories;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
@@ -555,34 +421,8 @@ class BudgetScreenState extends State<BudgetScreen>
             const SizedBox(height: 8),
 
             // ── Category budgets ────────────────────────────────────────
-            Row(
-              children: [
-                Expanded(
-                  child: _sectionLabel(c, Icons.category_rounded, 'Category Budgets',
-                      sub: 'Tap to set limit or adjust spent'),
-                ),
-                InkWell(
-                  onTap: _addCustomCategory,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: c.cyan.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_rounded, size: 14, color: c.cyan),
-                        const SizedBox(width: 4),
-                        Text('Add',
-                            style: GoogleFonts.dmSans(color: c.cyan, fontWeight: FontWeight.w700, fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _sectionLabel(c, Icons.category_rounded, 'Category Budgets',
+                sub: 'Tap a category to set a limit or adjust spent. Add/hide categories in Settings.'),
             Container(
               decoration: BoxDecoration(
                 color: c.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.border),
@@ -595,7 +435,6 @@ class BudgetScreenState extends State<BudgetScreen>
                   final limit = widget.data.categoryBudgets[cat] ?? 0.0;
                   final frac = limit > 0 ? (spent / limit).clamp(0.0, 1.0) : 0.0;
                   final dot = categoryColor(cat, allCats);
-                  final isCustom = customCats.any((e) => e['name'] == cat);
                   final emoji = widget.data.getCategoryEmoji(cat);
 
                   return Column(children: [
@@ -620,21 +459,6 @@ class BudgetScreenState extends State<BudgetScreen>
                             const SizedBox(width: 10),
                             Expanded(child: Text(cat,
                                 style: GoogleFonts.dmSans(fontWeight: FontWeight.w600, fontSize: 14, color: c.text))),
-                            InkWell(
-                              onTap: () => _confirmDeleteCategory(cat),
-                              borderRadius: BorderRadius.circular(6),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: c.danger.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: c.danger.withOpacity(0.3)),
-                                ),
-                                child: Icon(Icons.delete_outline_rounded,
-                                    size: 14, color: c.danger),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
                             InkWell(
                               onTap: () => _editCategorySpent(cat),
                               borderRadius: BorderRadius.circular(6),

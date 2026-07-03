@@ -545,7 +545,7 @@ class _TransactionFormState extends State<TransactionForm> {
               ),
             ),
             const SizedBox(height: 14),
-            // ⭐ Dynamic category autocomplete with TALLER dropdown
+            // Dynamic category autocomplete with a taller dropdown
             Autocomplete<String>(
               initialValue: TextEditingValue(text: _catCtrl.text),
               optionsBuilder: (value) {
@@ -565,7 +565,7 @@ class _TransactionFormState extends State<TransactionForm> {
                       side: BorderSide(color: c.border),
                     ),
                     child: SizedBox(
-                      height: 200, // ⭐ Much taller dropdown
+                      height: 200,
                       width: MediaQuery.of(context).size.width - 80,
                       child: ListView.builder(
                         padding: EdgeInsets.zero,

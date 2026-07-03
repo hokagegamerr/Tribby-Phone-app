@@ -19,7 +19,7 @@ class GoalModel extends HiveObject {
   @HiveField(4)
   DateTime createdAt;
 
-  @HiveField(5) // NEW
+  @HiveField(5)
   String? emoji;
 
   GoalModel({

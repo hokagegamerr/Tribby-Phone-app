@@ -5,14 +5,14 @@ import '../models/transaction.dart';
 import '../models/goal.dart';
 import '../models/recurring.dart';
 import '../theme.dart';
-import '../services/notification_service.dart'; // ⭐ NEW
+import '../services/notification_service.dart';
 
 // Existing expense categories
 const List<String> defaultExpenseCategories = [
   'Food', 'Bills', 'Transport', 'Shopping', 'Entertainment', 'Health', 'Other'
 ];
 
-// NEW: income categories
+// Income categories
 const List<String> defaultIncomeCategories = [
   'Salary', 'Freelance', 'Investment', 'Business', 'Gift', 'Refund', 'Other Income'
 ];
@@ -37,7 +37,7 @@ class DataManager extends ChangeNotifier {
     if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(GoalModelAdapter());
     if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(RecurIntervalAdapter());
     if (!Hive.isAdapterRegistered(3)) Hive.registerAdapter(RecurringModelAdapter());
-    // ⭐ Initialize notifications
+    // Initialize notifications
     await NotificationService().init();
   }
 
@@ -60,6 +60,13 @@ class DataManager extends ChangeNotifier {
   String get themeName => settings.get('theme', defaultValue: 'dark') as String;
   set themeName(String value) {
     settings.put('theme', value);
+    notifyListeners();
+  }
+
+  // Default "remind me X days before" for new bills, editable from Settings.
+  int get defaultNotifyDaysBefore => (settings.get('defaultNotifyDaysBefore', defaultValue: 1) as num).toInt();
+  set defaultNotifyDaysBefore(int value) {
+    settings.put('defaultNotifyDaysBefore', value);
     notifyListeners();
   }
 
@@ -116,10 +123,14 @@ class DataManager extends ChangeNotifier {
   }
 
   void addCustomExpenseCategory(String name, String emoji) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
     final list = customExpenseCategories;
-    if (list.any((e) => e['name'] == name)) return;
-    if (hiddenExpenseCategories.contains(name)) unhideExpenseCategory(name);
-    list.add({'name': name, 'emoji': emoji});
+    // Dedupe case-insensitively so "Food" and "food" can't both exist.
+    if (list.any((e) => (e['name'] ?? '').toLowerCase() == trimmed.toLowerCase())) return;
+    if (defaultExpenseCategories.any((c) => c.toLowerCase() == trimmed.toLowerCase())) return;
+    if (hiddenExpenseCategories.contains(trimmed)) unhideExpenseCategory(trimmed);
+    list.add({'name': trimmed, 'emoji': emoji});
     settings.put('customExpenseCategories', list);
     notifyListeners();
   }
@@ -157,10 +168,13 @@ class DataManager extends ChangeNotifier {
   }
 
   void addCustomIncomeCategory(String name, String emoji) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
     final list = customIncomeCategories;
-    if (list.any((e) => e['name'] == name)) return;
-    if (hiddenIncomeCategories.contains(name)) unhideIncomeCategory(name);
-    list.add({'name': name, 'emoji': emoji});
+    if (list.any((e) => (e['name'] ?? '').toLowerCase() == trimmed.toLowerCase())) return;
+    if (defaultIncomeCategories.any((c) => c.toLowerCase() == trimmed.toLowerCase())) return;
+    if (hiddenIncomeCategories.contains(trimmed)) unhideIncomeCategory(trimmed);
+    list.add({'name': trimmed, 'emoji': emoji});
     settings.put('customIncomeCategories', list);
     notifyListeners();
   }
@@ -225,6 +239,19 @@ class DataManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> clearGoals() async {
+    await goals.clear();
+    notifyListeners();
+  }
+
+  Future<void> clearRecurring() async {
+    for (final r in recurring.values.toList()) {
+      await _notificationService.cancelNotification(r);
+    }
+    await recurring.clear();
+    notifyListeners();
+  }
+
   // ---------- Goals ----------
   Future<void> addGoal(String name, double target, {String? emoji}) async {
     await goals.add(GoalModel(
@@ -264,6 +291,7 @@ class DataManager extends ChangeNotifier {
     required DateTime nextDate,
     bool enableNotification = false,
     int notifyDaysBefore = 1,
+    bool oneTime = false,
   }) async {
     final id = _uuid.v4();
     final rec = RecurringModel(
@@ -275,9 +303,10 @@ class DataManager extends ChangeNotifier {
       nextDate: nextDate,
       enableNotification: enableNotification,
       notifyDaysBefore: notifyDaysBefore,
+      oneTime: oneTime,
     );
     await recurring.add(rec);
-    // ⭐ Schedule notification if enabled
+    // Schedule notification if enabled
     if (enableNotification) {
       await _notificationService.scheduleNotification(rec);
     }
@@ -292,6 +321,7 @@ class DataManager extends ChangeNotifier {
     DateTime? nextDate,
     bool? enableNotification,
     int? notifyDaysBefore,
+    bool? oneTime,
   }) async {
     if (description != null) rec.description = description;
     if (amount != null) rec.amount = amount;
@@ -300,9 +330,10 @@ class DataManager extends ChangeNotifier {
     if (nextDate != null) rec.nextDate = nextDate;
     if (enableNotification != null) rec.enableNotification = enableNotification;
     if (notifyDaysBefore != null) rec.notifyDaysBefore = notifyDaysBefore;
+    if (oneTime != null) rec.oneTime = oneTime;
 
     await rec.save();
-    // ⭐ Reschedule notification
+    // Reschedule notification
     if (rec.enableNotification) {
       await _notificationService.scheduleNotification(rec);
     } else {
@@ -312,7 +343,7 @@ class DataManager extends ChangeNotifier {
   }
 
   Future<void> deleteRecurring(RecurringModel rec) async {
-    // ⭐ Cancel notification before deleting
+    // Cancel notification before deleting
     await _notificationService.cancelNotification(rec);
     await rec.delete();
     notifyListeners();
@@ -321,21 +352,37 @@ class DataManager extends ChangeNotifier {
   void _processRecurring() {
     final now = DateTime.now();
     bool changed = false;
+    final toRemove = <RecurringModel>[];
     for (final r in recurring.values.toList()) {
+      if (r.oneTime) {
+        // One-off bill: post it once it's due, then remove it from the list.
+        if (!r.nextDate.isAfter(now)) {
+          transactions.add(TxModel(id: _uuid.v4(), description: r.description, amount: r.amount, category: r.category, date: r.nextDate));
+          toRemove.add(r);
+          changed = true;
+        }
+        continue;
+      }
       var next = r.nextDate;
+      bool advanced = false;
       while (!next.isAfter(now)) {
         transactions.add(TxModel(id: _uuid.v4(), description: r.description, amount: r.amount, category: r.category, date: next));
         next = RecurringModel.advance(next, r.interval);
         changed = true;
+        advanced = true;
       }
-      if (changed) {
+      if (advanced) {
         r.nextDate = next;
         r.save();
-        // ⭐ Reschedule notification for the new date
+        // Reschedule notification for the new date
         if (r.enableNotification) {
           _notificationService.scheduleNotification(r);
         }
       }
+    }
+    for (final r in toRemove) {
+      _notificationService.cancelNotification(r);
+      r.delete();
     }
     if (changed) notifyListeners();
   }
